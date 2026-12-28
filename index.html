@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Выработка учеников</title>
+<style>
+:root{color-scheme:light;--bg:#eef0ec;--card:#fff;--ink:#17211c;--mute:#5d6a63;--line:#cfd5cf;--acc:#f2c200;--bad:#c0362c;--good:#1d7a46}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#141a17;--card:#1e2622;--ink:#e8ede9;--mute:#9aa8a0;--line:#35413b;--bad:#ff7a6e;--good:#63cf8e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:12px}
+h1{font-size:22px;margin:4px 0 12px;border-left:10px solid var(--acc);padding-left:10px}
+input,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px;min-width:0}
+button{cursor:pointer}
+button.on{background:var(--acc);border-color:var(--acc);color:#17211c;font-weight:700}
+.bar{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.bar>*{flex:1}
+.s{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px}
+.name{width:100%;border:0;padding:2px 0 8px;font-weight:700}
+.row{display:grid;grid-template-columns:2fr 1fr;gap:8px}
+label{font-size:13px;color:var(--mute);display:grid;gap:2px}
+label input{color:var(--ink);font-size:18px}
+.note{width:100%;margin-top:8px}
+.muted{color:var(--mute);font-size:14px}
+svg{width:100%;height:60px;display:block;margin-top:8px}
+.up{color:var(--good)}.down,.err{color:var(--bad)}
+</style>
+</head>
+<body>
+<main>
+<h1>Выработка учеников</h1>
+<div class="bar"><button id="tDay" class="on">День</button><button id="tMonth">Месяц</button></div>
+<div class="bar"><input type="date" id="date"><input type="month" id="month" hidden></div>
+<p id="sum" class="muted"></p>
+<div id="list"></div>
+<div class="bar"><button id="add">Добавить ученика</button></div>
+<div class="bar"><button id="save">Скачать копию</button><button id="load">Загрузить копию</button></div>
+<input type="file" id="file" accept=".json" hidden>
+<p class="muted">Данные хранятся только в этом браузере. Раз в неделю скачивайте копию.</p>
+</main>
+<script>
+const KEY='sklad-v1', $=id=>document.getElementById(id);
+let db={students:Array.from({length:10},(_,i)=>({id:'s'+i,name:'Ученик '+(i+1)})),days:{}};
+try{db=JSON.parse(localStorage.getItem(KEY))||db}catch(e){}
+let view='day';
+const now=new Date(), today=new Date(now-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+$('date').value=today; $('month').value=today.slice(0,7);
+const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert('Не удалось сохранить. Скачайте копию.')}};
+const esc=t=>String(t??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const avg=a=>a.reduce((s,x)=>s+x,0)/a.length;
+
+function day(){
+  const d=db.days[$('date').value]||{};
+  $('list').innerHTML=db.students.map(s=>{const r=d[s.id]||{};return `<div class="s" data-id="${esc(s.id)}">
+  <input class="name" data-f="name" value="${esc(s.name)}" aria-label="Имя">
+  <div class="row"><label>Собрано товаров<input type="number" inputmode="numeric" min="0" data-f="n" value="${esc(r.n)}"></label>
+  <label>Ошибок<input type="number" inputmode="numeric" min="0" data-f="e" value="${esc(r.e)}"></label></div>
+  <input class="note" data-f="note" placeholder="Какая ошибка" value="${esc(r.note)}"></div>`}).join('');
+  total();
+}
+function total(){
+  const r=Object.values(db.days[$('date').value]||{});
+  $('sum').textContent=`Всего за день: ${r.reduce((s,x)=>s+(+x.n||0),0)} товаров, ошибок: ${r.reduce((s,x)=>s+(+x.e||0),0)}`;
+}
+function month(){
+  const m=$('month').value, dates=Object.keys(db.days).filter(d=>d.startsWith(m)).sort();
+  const rows=db.students.map(s=>{
+    const recs=dates.map(d=>({d,...db.days[d][s.id]}));
+    const work=recs.filter(r=>r.n!==undefined&&r.n!=='');
+    const v=work.map(r=>+r.n), t=v.reduce((a,b)=>a+b,0);
+    return {s,recs,work,v,t,e:recs.reduce((a,r)=>a+(+r.e||0),0)};
+  }).sort((a,b)=>b.t-a.t);
+  $('sum').textContent='Ученики по количеству собранного. Динамика: вторая половина рабочих дней против первой.';
+  $('list').innerHTML=rows.map(({s,recs,work,v,t,e})=>{
+    let trend='мало данных для динамики';
+    if(v.length>=4){const h=Math.floor(v.length/2),a=avg(v.slice(0,h)),b=avg(v.slice(-h));
+      if(a){const p=Math.round((b-a)/a*100);trend=`<span class="${p<0?'down':'up'}">динамика ${p>0?'+':''}${p}%</span>`}}
+    const max=Math.max(1,...v), w=300/Math.max(1,v.length);
+    const bars=work.map((r,i)=>`<rect x="${i*w}" y="${60-r.n/max*60}" width="${Math.max(1,w-2)}" height="${r.n/max*60}" fill="${+r.e?'var(--bad)':'var(--acc)'}"><title>${r.d}: ${esc(r.n)}</title></rect>`).join('');
+    const notes=recs.filter(r=>+r.e||r.note).map(r=>`<div class="err">${r.d.slice(8)}.${r.d.slice(5,7)}: ${esc(r.note||'ошибка без описания')} (${+r.e||0})</div>`).join('');
+    return `<div class="s"><b>${esc(s.name)}</b>
+    <div>Всего ${t}, дней ${v.length}, в среднем ${v.length?Math.round(avg(v)):0} в день</div>
+    <div>Ошибок ${e}${t?` (${(e/t*100).toFixed(1)} на 100 товаров)`:''}, ${trend}</div>
+    <svg viewBox="0 0 300 60" preserveAspectRatio="none">${bars}</svg>${notes}</div>`}).join('');
+}
+function render(){
+  const isDay=view==='day';
+  $('date').hidden=!isDay; $('month').hidden=isDay; $('add').hidden=!isDay;
+  $('tDay').className=isDay?'on':''; $('tMonth').className=isDay?'':'on';
+  isDay?day():month();
+}
+$('list').oninput=ev=>{
+  const f=ev.target.dataset.f; if(!f)return;
+  const id=ev.target.closest('.s').dataset.id, val=ev.target.value;
+  if(f==='name')db.students.find(s=>s.id===id).name=val;
+  else{const d=db.days[$('date').value]||={};(d[id]||={})[f]=val}
+  store(); total();
+};
+$('tDay').onclick=()=>{view='day';render()};
+$('tMonth').onclick=()=>{view='month';render()};
+$('date').onchange=$('month').onchange=render;
+$('add').onclick=()=>{db.students.push({id:'s'+Date.now(),name:'Новый ученик'});store();render()};
+$('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download=`sklad-${today}.json`;a.click()};
+$('load').onclick=()=>$('file').click();
+$('file').onchange=async ev=>{
+  try{const x=JSON.parse(await ev.target.files[0].text());
+    if(!Array.isArray(x.students)||!x.days)throw 0;
+    if(confirm('Заменить текущие данные копией?')){db=x;store();render()}
+  }catch(e){alert('Это не файл копии приложения.')}
+  ev.target.value='';
+};
+render();
+</script>
+</body>
+</html>
