@@ -24,13 +24,15 @@ label input{color:var(--ink);font-size:18px}
 .note{width:100%;margin-top:8px}
 .muted{color:var(--mute);font-size:14px}
 svg{width:100%;height:60px;display:block;margin-top:8px}
+.rank{display:grid;grid-template-columns:1fr auto;gap:4px;margin-bottom:10px}.track{grid-column:1/-1;height:14px;background:var(--line);border-radius:4px;overflow:hidden}.track i{display:block;height:100%}
+input[type=color]{width:100%;height:44px;padding:4px}
 .up{color:var(--good)}.down,.err{color:var(--bad)}
 </style>
 </head>
 <body>
 <main>
 <h1>Выработка учеников</h1>
-<div class="bar"><button id="tDay" class="on">День</button><button id="tMonth">Месяц</button></div>
+<div class="bar"><button id="tDay" class="on">День</button><button id="tMonth">Прогресс</button><button id="tSet">Настройки</button></div>
 <div class="bar"><input type="date" id="date"><input type="month" id="month" hidden></div>
 <p id="sum" class="muted"></p>
 <div id="list"></div>
@@ -43,6 +45,11 @@ svg{width:100%;height:60px;display:block;margin-top:8px}
 const KEY='sklad-v1', $=id=>document.getElementById(id);
 let db={students:Array.from({length:10},(_,i)=>({id:'s'+i,name:'Ученик '+(i+1)})),days:{}};
 try{db=JSON.parse(localStorage.getItem(KEY))||db}catch(e){}
+const DEF={low:1200,high:1600,red:'#d63c31',orange:'#f08c00',green:'#23964f'};
+const fixCfg=()=>{db.cfg={...DEF,...db.cfg}};
+fixCfg();
+const color=n=>esc(+n<db.cfg.low?db.cfg.red:+n<=db.cfg.high?db.cfg.orange:db.cfg.green);
+const paint=el=>{const c=el.value===''?'':color(el.value);el.style.borderColor=c;el.style.boxShadow=c?'inset 8px 0 '+c:'';el.style.paddingLeft=c?'16px':''};
 let view='day';
 const now=new Date(), today=new Date(now-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
 $('date').value=today; $('month').value=today.slice(0,7);
@@ -57,6 +64,7 @@ function day(){
   <div class="row"><label>Собрано товаров<input type="number" inputmode="numeric" min="0" data-f="n" value="${esc(r.n)}"></label>
   <label>Ошибок<input type="number" inputmode="numeric" min="0" data-f="e" value="${esc(r.e)}"></label></div>
   <input class="note" data-f="note" placeholder="Какая ошибка" value="${esc(r.note)}"></div>`}).join('');
+  document.querySelectorAll('[data-f=n]').forEach(paint);
   total();
 }
 function total(){
@@ -70,28 +78,45 @@ function month(){
     const work=recs.filter(r=>r.n!==undefined&&r.n!=='');
     const v=work.map(r=>+r.n), t=v.reduce((a,b)=>a+b,0);
     return {s,recs,work,v,t,e:recs.reduce((a,r)=>a+(+r.e||0),0)};
-  }).sort((a,b)=>b.t-a.t);
-  $('sum').textContent='Ученики по количеству собранного. Динамика: вторая половина рабочих дней против первой.';
-  $('list').innerHTML=rows.map(({s,recs,work,v,t,e})=>{
+  }).map(x=>({...x,a:x.v.length?avg(x.v):0})).sort((a,b)=>b.a-a.a);
+  const top=Math.max(1,db.cfg.high,...rows.map(r=>r.a));
+  const chart='<div class="s"><b>Рейтинг за месяц</b>'+rows.map((r,i)=>`<div class="rank"><span>${r.v.length?i+1+'. ':''}${esc(r.s.name)}</span><span>${r.v.length?Math.round(r.a)+', смен: '+r.v.length:'нет смен'}</span><div class="track"><i style="width:${r.a/top*100}%;background:${color(r.a)}"></i></div></div>`).join('')+'</div>';
+  $('sum').textContent='Рейтинг по среднему за смену. Динамика: вторая половина смен против первой.';
+  $('list').innerHTML=chart+rows.map(({s,recs,work,v,t,e})=>{
     let trend='мало данных для динамики';
     if(v.length>=4){const h=Math.floor(v.length/2),a=avg(v.slice(0,h)),b=avg(v.slice(-h));
       if(a){const p=Math.round((b-a)/a*100);trend=`<span class="${p<0?'down':'up'}">динамика ${p>0?'+':''}${p}%</span>`}}
     const max=Math.max(1,...v), w=300/Math.max(1,v.length);
-    const bars=work.map((r,i)=>`<rect x="${i*w}" y="${60-r.n/max*60}" width="${Math.max(1,w-2)}" height="${r.n/max*60}" fill="${+r.e?'var(--bad)':'var(--acc)'}"><title>${r.d}: ${esc(r.n)}</title></rect>`).join('');
+    const bars=work.map((r,i)=>`<rect x="${i*w}" y="${60-r.n/max*60}" width="${Math.max(1,w-2)}" height="${r.n/max*60}" fill="${color(r.n)}"><title>${r.d}: ${esc(r.n)}</title></rect>`).join('');
     const notes=recs.filter(r=>+r.e||r.note).map(r=>`<div class="err">${r.d.slice(8)}.${r.d.slice(5,7)}: ${esc(r.note||'ошибка без описания')} (${+r.e||0})</div>`).join('');
     return `<div class="s"><b>${esc(s.name)}</b>
-    <div>Всего ${t}, дней ${v.length}, в среднем ${v.length?Math.round(avg(v)):0} в день</div>
+    <div>Всего ${t}, смен ${v.length}, в среднем ${v.length?Math.round(avg(v)):0} в день</div>
     <div>Ошибок ${e}${t?` (${(e/t*100).toFixed(1)} на 100 товаров)`:''}, ${trend}</div>
     <svg viewBox="0 0 300 60" preserveAspectRatio="none">${bars}</svg>${notes}</div>`}).join('');
 }
+function settings(){
+  const c=db.cfg, col=(k,t)=>`<label>${t}<input type="color" data-c="${k}" value="${esc(c[k])}"></label>`;
+  $('sum').textContent=`Красный: меньше ${c.low}. Оранжевый: от ${c.low} до ${c.high}. Зелёный: больше ${c.high}.`;
+  $('list').innerHTML=`<div class="s"><div class="bar"><label>Оранжевый с<input type="number" data-c="low" value="${+c.low}"></label><label>Зелёный выше<input type="number" data-c="high" value="${+c.high}"></label></div>
+  <div class="bar">${col('red','Ниже нормы')}${col('orange','Средне')}${col('green','Отлично')}</div>
+  <div class="bar"><button id="reset">Вернуть стандартные</button></div></div>`;
+  $('reset').onclick=()=>{db.cfg={...DEF};store();settings()};
+}
 function render(){
-  const isDay=view==='day';
-  $('date').hidden=!isDay; $('month').hidden=isDay; $('add').hidden=!isDay;
-  $('tDay').className=isDay?'on':''; $('tMonth').className=isDay?'':'on';
-  isDay?day():month();
+  const isDay=view==='day', isMonth=view==='month', isSet=view==='set';
+  $('date').hidden=!isDay; $('month').hidden=!isMonth; $('add').hidden=!isDay;
+  $('tDay').className=isDay?'on':''; $('tMonth').className=isMonth?'on':''; $('tSet').className=isSet?'on':'';
+  isDay?day():isMonth?month():settings();
 }
 $('list').oninput=ev=>{
+  const k=ev.target.dataset.c;
+  if(k){const v=ev.target.value;if(v==='')return;
+    const next={...db.cfg,[k]:ev.target.type==='number'?+v:v};
+    const ok=next.low<next.high;
+    if(ok){db.cfg=next;store()}
+    $('sum').textContent=ok?`Сохранено. Красный меньше ${next.low}, зелёный больше ${next.high}.`:'Не сохранено: первое число должно быть меньше второго.';return}
   const f=ev.target.dataset.f; if(!f)return;
+  if(f==='n')paint(ev.target);
   const id=ev.target.closest('.s').dataset.id, val=ev.target.value;
   if(f==='name')db.students.find(s=>s.id===id).name=val;
   else{const d=db.days[$('date').value]||={};(d[id]||={})[f]=val}
@@ -99,6 +124,7 @@ $('list').oninput=ev=>{
 };
 $('tDay').onclick=()=>{view='day';render()};
 $('tMonth').onclick=()=>{view='month';render()};
+$('tSet').onclick=()=>{view='set';render()};
 $('date').onchange=$('month').onchange=render;
 $('add').onclick=()=>{db.students.push({id:'s'+Date.now(),name:'Новый ученик'});store();render()};
 $('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download=`sklad-${today}.json`;a.click()};
@@ -106,7 +132,7 @@ $('load').onclick=()=>$('file').click();
 $('file').onchange=async ev=>{
   try{const x=JSON.parse(await ev.target.files[0].text());
     if(!Array.isArray(x.students)||!x.days)throw 0;
-    if(confirm('Заменить текущие данные копией?')){db=x;store();render()}
+    if(confirm('Заменить текущие данные копией?')){db=x;fixCfg();store();render()}
   }catch(e){alert('Это не файл копии приложения.')}
   ev.target.value='';
 };
