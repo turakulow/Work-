@@ -13,16 +13,10 @@ const bars=items=>{const max=Math.max(1,...items.map(i=>i.v)),w=600/Math.max(7,i
   return `<svg viewBox="0 0 600 130" preserveAspectRatio="none">${items.map((i,k)=>`<rect x="${k*w+2}" y="${130-i.v/max*125}" width="${w-4}" height="${i.v/max*125}" rx="3" fill="${i.c}"><title>${dm(i.d)}: ${fmt(i.v)}</title></rect>`).join('')}</svg>`};
 const dateRow=()=>`<div class="row"><button data-step="-1">Назад</button><input type="date" id="date" value="${date}"><button data-step="1">Вперёд</button></div>`;
 
-function daySummary(){
-  const list=active().map(s=>({s,...stats(s.id,datesFor('day',date))}));
-  const worked=list.filter(x=>x.shifts), best=[...worked].sort((a,b)=>b.total-a.total)[0];
-  const low=worked.filter(x=>x.total<db.cfg.low).length;
-  return stat(fmt(list.reduce((a,x)=>a+x.total,0)),'товаров за день')+stat(`${worked.length} из ${list.length}`,'внесено')+stat(list.reduce((a,x)=>a+x.errors,0),'ошибок')+stat(low,'ниже нормы')+stat(best?esc(best.s.name):'нет данных',best?'лучший, '+fmt(best.total):'лучший');
-}
 function day(){
   const d=db.days[date]||{};
-  return dateRow()+`<div class="stats" id="sum">${daySummary()}</div><div class="row"><input type="search" id="search" placeholder="Найти ученика" value="${esc(query)}"></div><div class="grid">${active().map(s=>{const r=d[s.id]||{};
-  return `<div class="box" data-id="${esc(s.id)}" data-name="${esc(s.name.toLowerCase())}" style="${has(r)?'--c:'+color(r.n):''}"><button class="name" data-open>${esc(s.name)}</button><div class="fields"><label>Собрано<input type="number" inputmode="numeric" min="0" data-f="n" value="${esc(r.n)}"></label><label>Ошибок<input type="number" inputmode="numeric" min="0" data-f="e" value="${esc(r.e)}"></label></div><input class="note" data-f="note" placeholder="Что за ошибка" value="${esc(r.note)}"></div>`}).join('')}</div>`;
+  return dateRow()+`<div class="row"><input type="search" id="search" placeholder="Найти ученика" value="${esc(query)}"></div><div class="grid">${active().map(s=>{const r=d[s.id]||{};
+  return `<div class="box" data-id="${esc(s.id)}" data-name="${esc(s.name.toLowerCase())}" style="${has(r)?'--c:'+color(r.n):''}"><button class="name" data-open>${esc(s.name)}</button><div class="row seg shifts">${[['day','Днём'],['night','Ночью']].map(([k,l])=>`<button data-shift="${k}" class="${r.s===k?'on':''}" aria-pressed="${r.s===k}">${l}</button>`).join('')}</div><div class="fields"><label>Собрано<input type="number" inputmode="numeric" min="0" data-f="n" value="${esc(r.n)}"></label><label>Ошибок<input type="number" inputmode="numeric" min="0" data-f="e" value="${esc(r.e)}"></label></div><input class="note" data-f="note" placeholder="Что за ошибка" value="${esc(r.note)}"></div>`}).join('')}</div>`;
 }
 function progress(){
   const dates=datesFor(period,date);
@@ -38,7 +32,7 @@ function progress(){
 function openCard(id){
   const s=db.students.find(x=>x.id===id), x=stats(id,datesFor('month',date));
   const errs=stats(id,Object.keys(db.days).sort().reverse()).recs.filter(r=>+r.e||r.note);
-  $('#card').innerHTML=`<h2>${esc(s.name)}</h2><div class="stats">${stat(fmt(x.total),'за месяц')+stat(fmt(x.avg),'за смену')+stat(x.shifts,'смен')+stat(x.errors,'ошибок')}</div>${bars(x.work.map(r=>({d:r.date,v:+r.n,c:color(r.n)})))}<h2>История ошибок</h2>${errs.map(r=>`<p><b>${dm(r.date)}.${r.date.slice(0,4)}</b> (${+r.e||0}) ${esc(r.note||'без описания')}</p>`).join('')||'<p class="mute">Ошибок нет.</p>'}<form method="dialog"><button class="main">Закрыть</button></form>`;
+  $('#card').innerHTML=`<h2>${esc(s.name)}</h2><div class="stats">${stat(fmt(x.total),'за месяц')+stat(fmt(x.avg),'за смену')+stat(x.shifts,'смен')+stat(x.errors,'ошибок')+stat(x.work.filter(r=>r.s==='day').length,'дневных')+stat(x.work.filter(r=>r.s==='night').length,'ночных')}</div>${bars(x.work.map(r=>({d:r.date,v:+r.n,c:color(r.n)})))}<h2>История ошибок</h2>${errs.map(r=>`<p><b>${dm(r.date)}.${r.date.slice(0,4)}</b> (${+r.e||0}) ${esc(r.note||'без описания')}</p>`).join('')||'<p class="mute">Ошибок нет.</p>'}<form method="dialog"><button class="main">Закрыть</button></form>`;
   $('#card').showModal();
 }
 function settings(){
@@ -63,14 +57,16 @@ const acts={
   backup(){download(`sklad-${iso(new Date())}.json`,JSON.stringify(db),'application/json')},
   restore(){$('#file').click()},
   csv(){const q=v=>{let t=String(v??'');if(/^[=+\-@]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};
-    const rows=[['Дата','Ученик','Собрано','Ошибок','Описание']];
-    Object.keys(db.days).sort().forEach(d=>db.students.forEach(s=>{const r=db.days[d][s.id];if(r)rows.push([d,s.name,r.n,r.e,r.note])}));
+    const rows=[['Дата','Ученик','Смена','Собрано','Ошибок','Описание']];
+    Object.keys(db.days).sort().forEach(d=>db.students.forEach(s=>{const r=db.days[d][s.id];if(r)rows.push([d,s.name,{day:'День',night:'Ночь'}[r.s],r.n,r.e,r.note])}));
     download('sklad.csv','\ufeff'+rows.map(r=>r.map(q).join(';')).join('\r\n'),'text/csv')}
 };
 document.addEventListener('click',ev=>{
   const b=ev.target.closest('button');if(!b)return;
   const d=b.dataset, id=b.closest('[data-id]')?.dataset.id;
   if(d.view){view=d.view;render(true)}
+  else if(d.shift){const on=b.classList.contains('on');done(setField(date,id,'s',on?'':d.shift));
+    b.parentElement.querySelectorAll('button').forEach(x=>{const a=x===b&&!on;x.className=a?'on':'';x.setAttribute('aria-pressed',a)})}
   else if(d.period){period=d.period;render(true)}
   else if(d.step){date=shift(date,+d.step);render(true)}
   else if('open' in d)openCard(id);
@@ -84,7 +80,7 @@ document.addEventListener('input',ev=>{
   const box=t.closest('[data-id]');
   const ok=setField(date,box.dataset.id,t.dataset.f,t.value);
   if(t.dataset.f==='n')box.style.setProperty('--c',t.value===''?'var(--line)':color(t.value));
-  $('#sum').innerHTML=daySummary();done(ok);
+  done(ok);
 });
 document.addEventListener('change',async ev=>{
   const t=ev.target;
