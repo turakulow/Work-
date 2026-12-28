@@ -50,3 +50,4 @@ dialog::backdrop{background:#0008}
 @keyframes gx{from{transform:scaleX(0)}}
 @keyframes gy{from{transform:scaleY(0)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.danger{width:100%;color:#d9463b;border-color:#d9463b;font-weight:600}

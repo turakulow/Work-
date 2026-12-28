@@ -43,7 +43,8 @@ function settings(){
   const c=db.cfg;
   return `<div class="box"><h2>Режим экрана</h2><div class="row seg">${[['auto','Авто'],['light','День'],['dark','Ночь']].map(([k,l])=>`<button data-theme-set="${k}" class="${(c.theme||'auto')===k?'on':''}">${l}</button>`).join('')}</div></div><div class="box"><h2>Нормы за смену</h2><div class="row"><label>Оранжевый с<input type="number" data-c="low" value="${+c.low}"></label><label>Зелёный выше<input type="number" data-c="high" value="${+c.high}"></label></div><div class="row">${[['red','Ниже нормы'],['orange','Средне'],['green','Отлично']].map(([k,l])=>`<label>${l}<input type="color" data-c="${k}" value="${esc(c[k])}"></label>`).join('')}</div><button data-act="reset">Вернуть стандартные</button></div>
   <div class="box"><h2>Ученики</h2>${db.students.map(s=>`<div class="row" data-id="${esc(s.id)}"><input data-rename value="${esc(s.name)}" aria-label="Имя"><button data-act="hide" style="flex:0 0 120px">${s.hidden?'Вернуть':'Скрыть'}</button></div>`).join('')}<button data-act="add" class="main">Добавить ученика</button></div>
-  <div class="box"><h2>Данные</h2><p class="mute">Данные хранятся только в этом браузере. Скачивайте копию раз в неделю.</p><div class="row"><button data-act="backup" class="main">Скачать копию</button><button data-act="restore">Восстановить из копии</button><button data-act="csv">Таблица CSV</button></div></div>`;
+  <div class="box"><h2>Данные</h2><p class="mute">Данные хранятся только в этом браузере. Скачивайте копию раз в неделю.</p><div class="row"><button data-act="backup" class="main">Скачать копию</button><button data-act="restore">Восстановить из копии</button><button data-act="csv">Таблица CSV</button></div></div>
+  <div class="box"><h2>Сброс статистики</h2><p class="mute">Удалит всю выработку, смены и ошибки за все даты. Ученики и настройки останутся.</p><button data-act="wipe" class="danger">Сбросить статистику</button></div>`;
 }
 function render(animate){
   const app=$('#app');
@@ -61,6 +62,10 @@ const acts={
   hide(id){const s=db.students.find(x=>x.id===id);if(s.hidden||confirm(`Скрыть «${s.name}»? Записи сохранятся.`)){s.hidden=!s.hidden;done(save())}},
   backup(){download(`sklad-${iso(new Date())}.json`,JSON.stringify(db),'application/json')},
   restore(){$('#file').click()},
+  wipe(){if(!confirm('Сбросить всю статистику? Сначала скачается резервная копия.'))return;
+    acts.backup();
+    if(!confirm('Проверьте, что копия сохранилась. Удалить все записи окончательно?'))return;
+    db.days={};done(save())},
   csv(){const q=v=>{let t=String(v??'');if(/^[=+\-@]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};
     const rows=[['Дата','Ученик','Смена','Собрано','Ошибок','Описание']];
     Object.keys(db.days).sort().forEach(d=>db.students.forEach(s=>{const r=db.days[d][s.id];if(r)rows.push([d,s.name,{day:'День',night:'Ночь'}[r.s],r.n,r.e,r.note])}));
