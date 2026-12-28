@@ -9,8 +9,9 @@ function toast(t){const el=$('#toast');el.textContent=t;el.className='show';clea
 const done=ok=>toast(ok?'Сохранено':'Не сохранено! Скачайте копию');
 const stat=(v,l)=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`;
 const dm=d=>d.slice(8)+'.'+d.slice(5,7);
-const bars=items=>{const max=Math.max(1,...items.map(i=>i.v)),w=600/Math.max(7,items.length);
-  return `<svg viewBox="0 0 600 130" preserveAspectRatio="none">${items.map((i,k)=>`<rect x="${k*w+2}" y="${130-i.v/max*125}" width="${w-4}" height="${i.v/max*125}" rx="3" fill="${i.c}"><title>${dm(i.d)}: ${fmt(i.v)}</title></rect>`).join('')}</svg>`};
+const SH={day:'день',night:'ночь'};
+const bars=items=>{const max=Math.max(1,...items.map(i=>i.v));
+  return `<div class="chartbox"><div class="chart">${items.map(i=>`<button class="col" data-info="${esc(i.info)}" aria-label="${esc(i.info)}"><span class="area"><i style="height:${i.v/max*100}%;background:${i.c}"></i></span><b>${dm(i.d)}</b><small>${i.sh}</small></button>`).join('')}</div><p class="info" aria-live="polite">Нажмите на столбик, чтобы увидеть подробности.</p></div>`};
 const dateRow=()=>`<div class="row"><button data-step="-1">Назад</button><input type="date" id="date" value="${date}"><button data-step="1">Вперёд</button></div>`;
 
 function day(){
@@ -23,7 +24,10 @@ function progress(){
   const rows=active().map(s=>({s,...stats(s.id,dates)})).sort((a,b)=>b.avg-a.avg);
   const total=rows.reduce((a,x)=>a+x.total,0), shifts=rows.reduce((a,x)=>a+x.shifts,0);
   const top=Math.max(1,db.cfg.high,...rows.map(r=>r.avg));
-  const team=dates.map(d=>{const t=rows.map(r=>r.recs.find(x=>x.date===d)).filter(has);const v=t.reduce((a,r)=>a+ +r.n,0);return{d,v,c:'var(--acc)'}});
+  const team=dates.map(d=>{const t=rows.map(r=>({name:r.s.name,...r.recs.find(x=>x.date===d)})).filter(has);
+    const v=t.reduce((a,r)=>a+ +r.n,0), kinds=['day','night'].filter(k=>t.some(r=>r.s===k));
+    const who=[['day','Днём'],['night','Ночью'],[undefined,'Смена не отмечена']].map(([k,l])=>{const g=t.filter(r=>(r.s||undefined)===k);return g.length?`\n${l}: ${g.map(r=>r.name+' '+fmt(r.n)).join(', ')}`:''}).join('');
+    return{d,v,c:'var(--acc)',sh:kinds.map(k=>SH[k]).join(' и ')||'?',info:`${dm(d)}: всего ${fmt(v)} товаров${who}`,n:t.length}}).filter(x=>x.n);
   return `<div class="row seg">${[['day','День'],['week','7 дней'],['month','Месяц']].map(([k,l])=>`<button data-period="${k}" class="${period===k?'on':''}">${l}</button>`).join('')}</div>`+dateRow()+
   `<div class="stats">${stat(fmt(total),'всего товаров')+stat(fmt(shifts?total/shifts:0),'в среднем за смену')+stat(shifts,'смен')+stat(rows.reduce((a,x)=>a+x.errors,0),'ошибок')}</div>
   <div class="box"><h2>Команда по дням</h2>${team.length?bars(team):'<p class="mute">За этот период записей нет. Внесите выработку в разделе «День».</p>'}</div>
@@ -32,17 +36,18 @@ function progress(){
 function openCard(id){
   const s=db.students.find(x=>x.id===id), x=stats(id,datesFor('month',date));
   const errs=stats(id,Object.keys(db.days).sort().reverse()).recs.filter(r=>+r.e||r.note);
-  $('#card').innerHTML=`<h2>${esc(s.name)}</h2><div class="stats">${stat(fmt(x.total),'за месяц')+stat(fmt(x.avg),'за смену')+stat(x.shifts,'смен')+stat(x.errors,'ошибок')+stat(x.work.filter(r=>r.s==='day').length,'дневных')+stat(x.work.filter(r=>r.s==='night').length,'ночных')}</div>${bars(x.work.map(r=>({d:r.date,v:+r.n,c:color(r.n)})))}<h2>История ошибок</h2>${errs.map(r=>`<p><b>${dm(r.date)}.${r.date.slice(0,4)}</b> (${+r.e||0}) ${esc(r.note||'без описания')}</p>`).join('')||'<p class="mute">Ошибок нет.</p>'}<form method="dialog"><button class="main">Закрыть</button></form>`;
+  $('#card').innerHTML=`<h2>${esc(s.name)}</h2><div class="stats">${stat(fmt(x.total),'за месяц')+stat(fmt(x.avg),'за смену')+stat(x.shifts,'смен')+stat(x.errors,'ошибок')+stat(x.work.filter(r=>r.s==='day').length,'дневных')+stat(x.work.filter(r=>r.s==='night').length,'ночных')}</div>${bars(x.work.map(r=>({d:r.date,v:+r.n,c:color(r.n),sh:SH[r.s]||'?',info:`${dm(r.date)}.${r.date.slice(0,4)}, ${r.s?'смена: '+SH[r.s]:'смена не отмечена'}\nСобрано: ${fmt(r.n)}, ошибок: ${+r.e||0}${r.note?'\n'+r.note:''}`})))}<h2>История ошибок</h2>${errs.map(r=>`<p><b>${dm(r.date)}.${r.date.slice(0,4)}</b> (${+r.e||0}) ${esc(r.note||'без описания')}</p>`).join('')||'<p class="mute">Ошибок нет.</p>'}<form method="dialog"><button class="main">Закрыть</button></form>`;
   $('#card').showModal();
 }
 function settings(){
   const c=db.cfg;
-  return `<div class="box"><h2>Нормы за смену</h2><div class="row"><label>Оранжевый с<input type="number" data-c="low" value="${+c.low}"></label><label>Зелёный выше<input type="number" data-c="high" value="${+c.high}"></label></div><div class="row">${[['red','Ниже нормы'],['orange','Средне'],['green','Отлично']].map(([k,l])=>`<label>${l}<input type="color" data-c="${k}" value="${esc(c[k])}"></label>`).join('')}</div><button data-act="reset">Вернуть стандартные</button></div>
+  return `<div class="box"><h2>Режим экрана</h2><div class="row seg">${[['auto','Авто'],['light','День'],['dark','Ночь']].map(([k,l])=>`<button data-theme-set="${k}" class="${(c.theme||'auto')===k?'on':''}">${l}</button>`).join('')}</div></div><div class="box"><h2>Нормы за смену</h2><div class="row"><label>Оранжевый с<input type="number" data-c="low" value="${+c.low}"></label><label>Зелёный выше<input type="number" data-c="high" value="${+c.high}"></label></div><div class="row">${[['red','Ниже нормы'],['orange','Средне'],['green','Отлично']].map(([k,l])=>`<label>${l}<input type="color" data-c="${k}" value="${esc(c[k])}"></label>`).join('')}</div><button data-act="reset">Вернуть стандартные</button></div>
   <div class="box"><h2>Ученики</h2>${db.students.map(s=>`<div class="row" data-id="${esc(s.id)}"><input data-rename value="${esc(s.name)}" aria-label="Имя"><button data-act="hide" style="flex:0 0 120px">${s.hidden?'Вернуть':'Скрыть'}</button></div>`).join('')}<button data-act="add" class="main">Добавить ученика</button></div>
   <div class="box"><h2>Данные</h2><p class="mute">Данные хранятся только в этом браузере. Скачивайте копию раз в неделю.</p><div class="row"><button data-act="backup" class="main">Скачать копию</button><button data-act="restore">Восстановить из копии</button><button data-act="csv">Таблица CSV</button></div></div>`;
 }
 function render(animate){
   const app=$('#app');
+  document.documentElement.dataset.theme=db.cfg.theme||'auto';
   app.innerHTML=(broken?'<div class="box">Сохранённые данные не читаются. Они отложены и не перезаписаны. Восстановите копию в «Настройках».</div>':'')+{day,progress,settings}[view]();
   if(animate){app.className='';void app.offsetWidth;app.className='in'}
   document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.view===view?'on':'');
@@ -51,7 +56,7 @@ function render(animate){
 function filter(){document.querySelectorAll('[data-name]').forEach(c=>c.hidden=!c.dataset.name.includes(query.toLowerCase()))}
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 const acts={
-  reset(){if(confirm('Вернуть стандартные нормы и цвета?')){db.cfg={...DEF};done(save())}},
+  reset(){if(confirm('Вернуть стандартные нормы и цвета?')){db.cfg={...DEF,theme:db.cfg.theme};done(save())}},
   add(){db.students.push({id:'s'+Date.now(),name:'Новый ученик'});done(save())},
   hide(id){const s=db.students.find(x=>x.id===id);if(s.hidden||confirm(`Скрыть «${s.name}»? Записи сохранятся.`)){s.hidden=!s.hidden;done(save())}},
   backup(){download(`sklad-${iso(new Date())}.json`,JSON.stringify(db),'application/json')},
@@ -64,7 +69,9 @@ const acts={
 document.addEventListener('click',ev=>{
   const b=ev.target.closest('button');if(!b)return;
   const d=b.dataset, id=b.closest('[data-id]')?.dataset.id;
-  if(d.view){view=d.view;render(true)}
+  if('info' in d){const box=b.closest('.chartbox');box.querySelectorAll('.col').forEach(x=>x.classList.toggle('sel',x===b));box.querySelector('.info').textContent=d.info}
+  else if(d.themeSet){db.cfg.theme=d.themeSet;done(save());render()}
+  else if(d.view){view=d.view;render(true)}
   else if(d.shift){const on=b.classList.contains('on');done(setField(date,id,'s',on?'':d.shift));
     b.parentElement.querySelectorAll('button').forEach(x=>{const a=x===b&&!on;x.className=a?'on':'';x.setAttribute('aria-pressed',a)})}
   else if(d.period){period=d.period;render(true)}

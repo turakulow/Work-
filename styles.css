@@ -1,5 +1,6 @@
-:root{color-scheme:light;--bg:#f1f3f6;--card:#fff;--ink:#141a24;--mute:#5f6b7c;--line:#dde2ea;--acc:#2f5bea}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f131a;--card:#181e28;--ink:#eef1f6;--mute:#95a1b3;--line:#293140;--acc:#7b9bff}}
+:root{color-scheme:light;--bg:#fff;--card:#f7f9fd;--ink:#0b101a;--mute:#4d596b;--line:#d3dae6;--acc:#2458f0}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#000;--card:#0d1016;--ink:#dfe3ea;--mute:#858f9f;--line:#222834;--acc:#7b9bff}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#000;--card:#0d1016;--ink:#dfe3ea;--mute:#858f9f;--line:#222834;--acc:#7b9bff}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;padding-bottom:calc(88px + env(safe-area-inset-bottom))}
 header,main{max-width:1040px;margin:auto;padding:12px 16px}
@@ -33,8 +34,13 @@ label input{color:var(--ink);font-size:24px;width:100%}
 .rank{display:grid;grid-template-columns:1fr auto;gap:4px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 0}
 .track{grid-column:1/-1;height:10px;background:var(--line);border-radius:5px;overflow:hidden}
 .track i{display:block;height:100%;transform-origin:left;animation:gx .5s ease}
-svg{width:100%;height:130px;display:block}
-rect{transform-origin:bottom;transform-box:fill-box;animation:gy .5s ease}
+.chart{display:flex;gap:4px;overflow-x:auto;padding:3px}
+button.col{flex:1 0 54px;max-width:84px;padding:4px 2px;border-color:transparent;background:none;display:flex;flex-direction:column;align-items:center;font-size:13px}
+button.col.sel{border-color:var(--ink)}
+.area{display:flex;align-items:flex-end;width:100%;height:130px}
+.area i{display:block;width:100%;border-radius:4px;transform-origin:bottom;animation:gy .5s ease}
+.col small{color:var(--mute)}
+.info{white-space:pre-line;min-height:1.4em}
 dialog{width:min(560px,94vw);max-height:88vh;border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink);padding:18px}
 dialog::backdrop{background:#0008}
 #toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:99px;opacity:0;pointer-events:none;transition:opacity .2s;white-space:nowrap}
