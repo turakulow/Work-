@@ -16,8 +16,9 @@ const dateRow=()=>`<div class="row"><button data-step="-1">Назад</button><i
 
 function day(){
   const d=db.days[date]||{};
-  return dateRow()+`<div class="row"><input type="search" id="search" placeholder="Найти ученика" value="${esc(query)}"></div><div class="grid">${active().map(s=>{const r=d[s.id]||{};
-  return `<div class="box" data-id="${esc(s.id)}" data-name="${esc(s.name.toLowerCase())}" style="${has(r)?'--c:'+color(r.n):''}"><button class="name" data-open>${esc(s.name)}</button><div class="row seg shifts">${[['day','Днём'],['night','Ночью']].map(([k,l])=>`<button data-shift="${k}" class="${r.s===k?'on':''}" aria-pressed="${r.s===k}">${l}</button>`).join('')}</div><div class="fields"><label>Собрано<input type="number" inputmode="numeric" min="0" data-f="n" value="${esc(r.n)}"></label><label>Ошибок<input type="number" inputmode="numeric" min="0" data-f="e" value="${esc(r.e)}"></label></div><input class="note" data-f="note" placeholder="Что за ошибка" value="${esc(r.note)}"></div>`}).join('')}</div>`;
+  const cur=dayShift(date);
+  return dateRow()+`<div class="row seg">${[['day','Дневная смена'],['night','Ночная смена']].map(([k,l])=>`<button data-shift="${k}" class="${cur===k?'on':''}" aria-pressed="${cur===k}">${l}</button>`).join('')}</div><div class="row"><input type="search" id="search" placeholder="Найти ученика" value="${esc(query)}"></div><div class="grid">${active().map(s=>{const r=d[s.id]||{};
+  return `<div class="box" data-id="${esc(s.id)}" data-name="${esc(s.name.toLowerCase())}" style="${has(r)?'--c:'+color(r.n):''}"><button class="name" data-open>${esc(s.name)}</button><div class="fields"><label>Собрано<input type="number" inputmode="numeric" min="0" data-f="n" value="${esc(r.n)}"></label><label>Ошибок<input type="number" inputmode="numeric" min="0" data-f="e" value="${esc(r.e)}"></label></div><input class="note" data-f="note" placeholder="Что за ошибка" value="${esc(r.note)}"></div>`}).join('')}</div>`;
 }
 function progress(){
   const dates=datesFor(period,date);
@@ -65,10 +66,10 @@ const acts={
   wipe(){if(!confirm('Сбросить всю статистику? Сначала скачается резервная копия.'))return;
     acts.backup();
     if(!confirm('Проверьте, что копия сохранилась. Удалить все записи окончательно?'))return;
-    db.days={};done(save())},
+    db.days={};db.shifts={};done(save())},
   csv(){const q=v=>{let t=String(v??'');if(/^[=+\-@]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};
     const rows=[['Дата','Ученик','Смена','Собрано','Ошибок','Описание']];
-    Object.keys(db.days).sort().forEach(d=>db.students.forEach(s=>{const r=db.days[d][s.id];if(r)rows.push([d,s.name,{day:'День',night:'Ночь'}[r.s],r.n,r.e,r.note])}));
+    Object.keys(db.days).sort().forEach(d=>db.students.forEach(s=>{const r=db.days[d][s.id];if(r)rows.push([d,s.name,{day:'День',night:'Ночь'}[db.shifts?.[d]||r.s],r.n,r.e,r.note])}));
     download('sklad.csv','\ufeff'+rows.map(r=>r.map(q).join(';')).join('\r\n'),'text/csv')}
 };
 document.addEventListener('click',ev=>{
@@ -77,8 +78,7 @@ document.addEventListener('click',ev=>{
   if('info' in d){const box=b.closest('.chartbox');box.querySelectorAll('.col').forEach(x=>x.classList.toggle('sel',x===b));box.querySelector('.info').textContent=d.info}
   else if(d.themeSet){db.cfg.theme=d.themeSet;done(save());render()}
   else if(d.view){view=d.view;render(true)}
-  else if(d.shift){const on=b.classList.contains('on');done(setField(date,id,'s',on?'':d.shift));
-    b.parentElement.querySelectorAll('button').forEach(x=>{const a=x===b&&!on;x.className=a?'on':'';x.setAttribute('aria-pressed',a)})}
+  else if(d.shift){done(setDayShift(date,b.classList.contains('on')?'':d.shift));render()}
   else if(d.period){period=d.period;render(true)}
   else if(d.step){date=shift(date,+d.step);render(true)}
   else if('open' in d)openCard(id);

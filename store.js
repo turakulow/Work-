@@ -26,6 +26,18 @@ function setField(date,id,f,val){
   if(!Object.keys(r).length)delete d[id];
   return save();
 }
+// Смена одна на весь день; старые отметки у учеников учитываются, пока смену не выбрали заново
+function dayShift(date){
+  if(db.shifts?.[date])return db.shifts[date];
+  const old=[...new Set(Object.values(db.days[date]||{}).map(r=>r.s).filter(Boolean))];
+  return old.length===1?old[0]:'';
+}
+function setDayShift(date,val){
+  db.shifts||={};
+  if(val)db.shifts[date]=val;else delete db.shifts[date];
+  for(const [id,r] of Object.entries(db.days[date]||{})){delete r.s;if(!Object.keys(r).length)delete db.days[date][id]}
+  return save();
+}
 const iso=d=>new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
 const shift=(date,n)=>{const d=new Date(date+'T12:00');d.setDate(d.getDate()+n);return iso(d)};
 function datesFor(period,date){
@@ -33,7 +45,7 @@ function datesFor(period,date){
 }
 const has=r=>r&&r.n!==undefined&&r.n!=='';
 function stats(id,dates){
-  const recs=dates.filter(d=>db.days[d][id]).map(d=>({date:d,...db.days[d][id]}));
+  const recs=dates.filter(d=>db.days[d][id]).map(d=>({date:d,...db.days[d][id]})).map(r=>({...r,s:db.shifts?.[r.date]||r.s}));
   const work=recs.filter(has), v=work.map(r=>+r.n);
   const total=v.reduce((a,b)=>a+b,0), errors=recs.reduce((a,r)=>a+(+r.e||0),0);
   const mean=a=>a.reduce((x,y)=>x+y,0)/a.length, h=Math.floor(v.length/2);
